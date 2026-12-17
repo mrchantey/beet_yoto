@@ -1,0 +1,67 @@
+[package]
+name = "beet_yoto"
+version = "0.1.0"
+edition = "2024"
+description = "Yoto Make Your Own cards from a directory of tracks"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mrchantey/beet_yoto"
+publish = false
+
+[features]
+default = []
+# This package's own beet binary: `BeetPlugins` + `YotoPlugin` + `LaunchPlugin`,
+# so `main.bsx` resolves the routes defined here. `compile` lets the launch
+# compile the source `main.bsx`, the rest its `--help` render.
+cli = [
+	"beet/compile",
+	"beet/scene",
+	"beet/serde_plain",
+	"beet/markdown",
+	"beet/style",
+	"beet/template",
+]
+
+[dependencies]
+# The facade rather than the individual crates, so `#[action]` expansions
+# (which emit `beet::` paths) resolve. `ureq` + `rustls-tls` the Yoto api,
+# `oauth` + `http_server` the sign in and its loopback redirect, `vault` the
+# user secret store the rotating session lives in.
+beet = { path = "../beet", default-features = false, features = [
+	"std",
+	"serde",
+	"json",
+	"fs",
+	"router",
+	"ureq",
+	"rustls-tls",
+	"http_server",
+	"oauth",
+	"vault",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# writes `card_id` back into `card.toml`, keeping its comments
+toml_edit = "0.25"
+
+[dev-dependencies]
+beet = { path = "../beet", default-features = false, features = ["testing"] }
+
+# the beet harness main is `beet::test_main!()` in `lib.rs`
+[lib]
+harness = false
+
+[[bin]]
+name = "beet-yoto"
+path = "src/main.rs"
+required-features = ["cli"]
+
+# profiles mirror beet's: fast test builds, lightly optimized dev, optimized deps
+[profile.test]
+opt-level = 0
+
+[profile.dev]
+opt-level = 1
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+opt-level = 3

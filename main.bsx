@@ -1,0 +1,24 @@
+<!--
+# Beet Yoto
+
+Yoto Make Your Own cards, one directory per card, see `README.md`.
+
+    just cli login              # sign in through the browser
+    just cli fetch <card-dir>   # download each track's `source` with yt-dlp
+    just cli push <card-dir>    # upload, then create or update the playlist
+-->
+<CliServer {(CallOnReady, RejectUnknownParams)}>
+<Router {(RequestLogger, HelpHandler)}>
+	<!-- this package's own binary, `just cli`: the stock `beet` cannot resolve
+	     the routes below -->
+	<RequireCfg cfg="feature:cli"/>
+	<RuntimeConfig title="Beet Yoto" package="beet-yoto" description="Yoto Make Your Own cards"/>
+	<!-- beet's public client on the Yoto developer dashboard, its redirect
+	     `http://127.0.0.1:8787/oauth/callback` -->
+	<YotoAccount client_id="tpc_jn5HLZRnckFntLvdzSeS58">
+		<Route path="login" {YotoLogin}/>
+		<Route path="fetch/*card" {FetchCard}/>
+		<Route path="push/*card" {PushCard}/>
+	</YotoAccount>
+</Router>
+</CliServer>
