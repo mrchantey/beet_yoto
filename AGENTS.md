@@ -18,6 +18,7 @@ Downstream deltas from the inherited conventions:
 
 - `just cli login`: sign in through the browser, needs a terminal
 - `just cli fetch <card-dir>` / `just cli push <card-dir>`: download track audio, then upload and create or update the playlist
+- `just cli icons [<query>]`: search the public icons by title or tag
 - `just test`: the native suite
 - `just fmt`: the pinned nightly format, never `cargo fmt`
 

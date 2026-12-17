@@ -92,17 +92,18 @@ pub async fn PushCard(cx: ActionContext<RequestParts>) -> Result<String> {
 			})
 		})
 		.collect::<Result<Vec<_>>>()?;
-	let mut uploads = Vec::with_capacity(audio.len());
-	for (track, path) in card.tracks.iter().zip(&audio) {
-		info!("uploading {}", track.title);
-		uploads.push(api.upload_audio(path).await?);
-	}
+	// icons are resolved before anything uploads too, so a misnamed one
+	// costs no upload
+	let icons = card.resolve_icons(&api).await?;
+	let uploads = card.upload_tracks(&api, &audio).await?;
 	let cover_url = match card.cover_source(&dir) {
 		Some(cover) => Some(api.upload_cover(&cover).await?),
 		None => None,
 	};
 
-	let card_id = api.put_content(&card.content(&uploads, cover_url)).await?;
+	let card_id = api
+		.put_content(&card.content(&uploads, &icons, cover_url))
+		.await?;
 	if card.card_id.as_deref() != Some(&card_id) {
 		Card::save_card_id(&dir, &card_id).await?;
 	}
@@ -120,6 +121,8 @@ impl Card {
 	/// The generic Make Your Own icon.
 	const DEFAULT_ICON: &str =
 		"yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q";
+	/// Tracks uploading and transcoding at once.
+	const CONCURRENT_UPLOADS: usize = 4;
 
 	/// The `*card` path argument, relative to the workspace root.
 	fn dir(parts: &RequestParts) -> Result<AbsPath> {
@@ -159,25 +162,79 @@ impl Card {
 		}
 	}
 
+	/// Each track's icon as named: its own, else the card's, else the
+	/// default.
+	fn icon_names(&self) -> Vec<&str> {
+		self.tracks
+			.iter()
+			.map(|track| {
+				track
+					.icon
+					.as_deref()
+					.or(self.icon.as_deref())
+					.unwrap_or(Self::DEFAULT_ICON)
+			})
+			.collect()
+	}
+
+	/// Each track's icon reference, the public icons fetched only where one
+	/// is named by title or tag.
+	async fn resolve_icons(&self, api: &YotoApi) -> Result<Vec<String>> {
+		let names = self.icon_names();
+		if names.iter().all(|name| IconIndex::is_id(name)) {
+			return names
+				.into_iter()
+				.map(String::from)
+				.collect::<Vec<_>>()
+				.xok();
+		}
+		let index = IconIndex::new(api.public_icons().await?);
+		names.into_iter().map(|name| index.resolve(name)).collect()
+	}
+
+	/// Upload each track's audio, [`Self::CONCURRENT_UPLOADS`] at a time,
+	/// answering in track order.
+	async fn upload_tracks(
+		&self,
+		api: &YotoApi,
+		audio: &[AbsPath],
+	) -> Result<Vec<TranscodedAudio>> {
+		let tracks = self.tracks.iter().zip(audio).collect::<Vec<_>>();
+		let mut uploads = Vec::with_capacity(tracks.len());
+		for batch in tracks.chunks(Self::CONCURRENT_UPLOADS) {
+			uploads.extend(
+				async_ext::try_join_all(batch.iter().map(
+					|(track, path)| async move {
+						let audio = api.upload_audio(path).await?;
+						match audio.sent {
+							true => info!("uploaded {}", track.title),
+							false => info!("{} already uploaded", track.title),
+						}
+						Ok::<_, BevyError>(audio)
+					},
+				))
+				.await?,
+			);
+		}
+		uploads.xok()
+	}
+
 	/// The `POST /content` body, see https://yoto.dev/myo/how-playlists-work
 	fn content(
 		&self,
 		uploads: &[TranscodedAudio],
+		icons: &[String],
 		cover_url: Option<String>,
 	) -> Json {
 		let chapters = self
 			.tracks
 			.iter()
 			.zip(uploads)
+			.zip(icons)
 			.enumerate()
-			.map(|(index, (track, audio))| {
+			.map(|(index, ((track, audio), icon))| {
 				let key = Self::track_key(index);
 				let label = (index + 1).to_string();
-				let icon = track
-					.icon
-					.as_deref()
-					.or(self.icon.as_deref())
-					.unwrap_or(Self::DEFAULT_ICON);
 				json!({
 					"key": key,
 					"title": track.title,
@@ -268,7 +325,7 @@ mod test {
 
 	const CARD: &str = r#"
 title = "Sing Along"
-icon = "yoto:#star"
+icon = "star"
 cover = "https://example.com/cover.png"
 
 [[tracks]]
@@ -289,20 +346,33 @@ icon = "yoto:#moon"
 			file_size: 1_500_000,
 			channels: json!("stereo"),
 			format: json!("aac"),
+			sent: true,
 		}
 	}
 
-	/// Each track is its own chapter, keyed and labelled by number, its
-	/// icon its own or the card's.
+	fn icons() -> Vec<String> { vec!["yoto:#one".into(), "yoto:#two".into()] }
+
+	/// A track's icon is its own, else the card's, else the default.
+	#[beet::test]
+	fn icon_fallbacks() {
+		let mut card = card();
+		card.icon_names().xpect_eq(vec!["star", "yoto:#moon"]);
+		card.icon = None;
+		card.icon_names()[0].xpect_eq(Card::DEFAULT_ICON);
+	}
+
+	/// Each track is its own chapter, keyed and labelled by number.
 	#[beet::test]
 	fn a_chapter_per_track() {
-		let body = card().content(&[audio("aaa"), audio("bbb")], None);
+		let body =
+			card().content(&[audio("aaa"), audio("bbb")], &icons(), None);
 		let chapters = body["content"]["chapters"].as_array().unwrap();
 		chapters.len().xpect_eq(2);
 		chapters[0]["key"].xpect_eq(json!("01"));
 		chapters[1]["overlayLabel"].xpect_eq(json!("2"));
-		chapters[0]["display"]["icon16x16"].xpect_eq(json!("yoto:#star"));
-		chapters[1]["display"]["icon16x16"].xpect_eq(json!("yoto:#moon"));
+		chapters[0]["display"]["icon16x16"].xpect_eq(json!("yoto:#one"));
+		chapters[1]["tracks"][0]["display"]["icon16x16"]
+			.xpect_eq(json!("yoto:#two"));
 		let track = &chapters[1]["tracks"][0];
 		track["trackUrl"].xpect_eq(json!("yoto:#bbb"));
 		track["format"].xpect_eq(json!("aac"));
@@ -311,7 +381,8 @@ icon = "yoto:#moon"
 	/// The media totals sum every track, and a new card names no card id.
 	#[beet::test]
 	fn media_totals() {
-		let body = card().content(&[audio("aaa"), audio("bbb")], None);
+		let body =
+			card().content(&[audio("aaa"), audio("bbb")], &icons(), None);
 		let media = &body["metadata"]["media"];
 		media["duration"].xpect_eq(json!(120.));
 		media["fileSize"].xpect_eq(json!(3_000_000));
@@ -324,7 +395,8 @@ icon = "yoto:#moon"
 	fn updates_by_card_id() {
 		let mut card = card();
 		card.card_id = Some("abc".into());
-		let body = card.content(&[], Some("https://example.com/c.png".into()));
+		let body =
+			card.content(&[], &[], Some("https://example.com/c.png".into()));
 		body["cardId"].xpect_eq(json!("abc"));
 		body["metadata"]["cover"]["imageL"]
 			.xpect_eq(json!("https://example.com/c.png"));

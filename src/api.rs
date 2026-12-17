@@ -3,6 +3,7 @@ use beet::prelude::*;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
+use sha2::Sha256;
 
 /// A Yoto api client holding a fresh access token, from
 /// [`YotoAccount::api`](crate::prelude::YotoAccount::api).
@@ -23,6 +24,19 @@ pub struct TranscodedAudio {
 	pub channels: Json,
 	/// ie `aac`.
 	pub format: Json,
+	/// Whether the upload sent the bytes, false where Yoto already held them.
+	pub sent: bool,
+}
+
+/// A public icon, referenced by a chapter as `yoto:#<media_id>`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicIcon {
+	pub media_id: String,
+	#[serde(default)]
+	pub title: Option<String>,
+	#[serde(default)]
+	pub public_tags: Vec<String>,
 }
 
 /// Where a cover image comes from.
@@ -41,7 +55,9 @@ impl YotoApi {
 
 	pub fn new(access_token: String) -> Self { Self { access_token } }
 
-	/// Upload an audio file and wait for Yoto to transcode it.
+	/// Upload an audio file and wait for Yoto to transcode it. Yoto keys
+	/// uploads by the file's sha256, so bytes it already holds are not sent
+	/// again.
 	pub async fn upload_audio(
 		&self,
 		path: &AbsPath,
@@ -53,24 +69,47 @@ impl YotoApi {
 		#[derive(Deserialize)]
 		#[serde(rename_all = "camelCase")]
 		struct Upload {
+			/// `None` when Yoto already holds the file.
 			upload_url: Option<String>,
 			upload_id: String,
 		}
+		let sha256 = digest_ext::hex_file::<Sha256>(path)?;
+		let filename = path.file_name().unwrap_or_default();
 		let UploadAnswer { upload } = self
-			.call(self.get("/media/transcode/audio/uploadUrl"))
+			.call(
+				self.get("/media/transcode/audio/uploadUrl")
+					.with_param("sha256", &sha256)
+					.with_param("filename", filename),
+			)
 			.await?;
-		let upload_url = upload
-			.upload_url
-			.ok_or_else(|| bevyhow!("yoto returned no upload url"))?;
-		// a presigned url, so no bearer token
-		Request::put(upload_url)
-			.with_content_type(MediaType::from_path(path))
-			.with_body(fs_ext::read_async(path).await?)
-			.send()
-			.await?
-			.into_result()
-			.await?;
-		self.await_transcode(&upload.upload_id).await
+		let sent = upload.upload_url.is_some();
+		if let Some(upload_url) = upload.upload_url {
+			// a presigned url, so no bearer token
+			Request::put(upload_url)
+				.with_content_type(MediaType::from_path(path))
+				.with_body(fs_ext::read_async(path).await?)
+				.send()
+				.await?
+				.into_result()
+				.await?;
+		}
+		TranscodedAudio {
+			sent,
+			..self.await_transcode(&upload.upload_id).await?
+		}
+		.xok()
+	}
+
+	/// Every public icon Yoto offers.
+	pub async fn public_icons(&self) -> Result<Vec<PublicIcon>> {
+		#[derive(Deserialize)]
+		#[serde(rename_all = "camelCase")]
+		struct IconsAnswer {
+			display_icons: Vec<PublicIcon>,
+		}
+		let IconsAnswer { display_icons } =
+			self.call(self.get("/media/displayIcons/user/yoto")).await?;
+		display_icons.xok()
 	}
 
 	/// Set a cover image, answering the url `metadata.cover.imageL` takes.
@@ -127,6 +166,7 @@ impl YotoApi {
 					file_size: info["fileSize"].as_u64().unwrap_or_default(),
 					channels: info["channels"].clone(),
 					format: info["format"].clone(),
+					sent: false,
 				}
 				.xok();
 			}

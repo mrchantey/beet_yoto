@@ -12,6 +12,7 @@ impl Plugin for YotoPlugin {
 		app.register_type::<YotoAccount>()
 			.register_type::<YotoLogin>()
 			.register_type::<FetchCard>()
-			.register_type::<PushCard>();
+			.register_type::<PushCard>()
+			.register_type::<SearchIcons>();
 	}
 }

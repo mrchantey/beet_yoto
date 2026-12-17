@@ -6,6 +6,7 @@ Yoto Make Your Own cards, one directory per card, see `README.md`.
     just cli login              # sign in through the browser
     just cli fetch <card-dir>   # download each track's `source` with yt-dlp
     just cli push <card-dir>    # upload, then create or update the playlist
+    just cli icons <query>      # search the public icons a track may name
 -->
 <CliServer {(CallOnReady, RejectUnknownParams)}>
 <Router {(RequestLogger, HelpHandler)}>
@@ -19,6 +20,8 @@ Yoto Make Your Own cards, one directory per card, see `README.md`.
 		<Route path="login" {YotoLogin}/>
 		<Route path="fetch/*card" {FetchCard}/>
 		<Route path="push/*card" {PushCard}/>
+		<Route path="icons" {SearchIcons}/>
+		<Route path="icons/*query" {SearchIcons}/>
 	</YotoAccount>
 </Router>
 </CliServer>

@@ -7,6 +7,7 @@ beet::test_main!();
 mod account;
 mod api;
 mod card;
+mod icons;
 mod plugin;
 
 /// Exports the most commonly used items.
@@ -14,5 +15,6 @@ pub mod prelude {
 	pub use crate::account::*;
 	pub use crate::api::*;
 	pub use crate::card::*;
+	pub use crate::icons::*;
 	pub use crate::plugin::*;
 }

@@ -40,6 +40,8 @@ beet = { path = "../beet", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# hashes track audio for the upload, matching beet's own
+sha2 = "0.11"
 # writes `card_id` back into `card.toml`, keeping its comments
 toml_edit = "0.25"
 

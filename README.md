@@ -23,7 +23,10 @@ flowchart TD
 ```sh
 just cli fetch <card-dir>   # download the audio of each track with a `source`
 just cli push <card-dir>    # upload, then create or update the playlist
+just cli icons <query>      # search the public icons by title or tag
 ```
+
+A push sends each track's sha256 first and Yoto skips the bytes it already holds, so pushing an edited card uploads only its new audio.
 
 Card paths resolve against the workspace root, so cards kept in another repo set `BEET_WORKSPACE_ROOT` to their parent:
 
@@ -39,13 +42,13 @@ The api cannot link a physical card, so the final step is in the Yoto app: open 
 title = "Sing Along"
 description = "Songs to sing along to"  # optional
 cover = "https://example.com/a.png"     # optional, a url or a path relative to the card directory
-icon = "yoto:#<icon id>"                # optional, the icon of tracks naming none
+icon = "Moon"                           # optional, the icon of tracks naming none
 card_id = "..."                         # written by the first push
 
 [[tracks]]
 title = "Row Your Boat"
 source = "https://example.com/row-your-boat"  # optional, any url yt-dlp can download
-icon = "yoto:#<icon id>"                      # optional
+icon = "Sea Turtle"                           # optional
 ```
 
-Public icon ids are listed at [yoto.dev/icons/using-icons](https://yoto.dev/icons/using-icons). A card holds up to 100 tracks or 500MB.
+An icon is one of Yoto's public icons, named by its title or else a tag, case insensitive (`just cli icons turtle`), or by id as `yoto:#<media id>`. A track naming none takes the card's, else Yoto's generic Make Your Own icon. A card holds up to 100 tracks or 500MB.
