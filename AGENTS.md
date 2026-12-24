@@ -8,9 +8,6 @@ This repository builds on Beet, which sits beside it at `../beet`. Before workin
 
 What differs from Beet's conventions:
 
-- Depend on the `beet` facade, never the individual crates: external `#[action]`/`#[template]` macro expansions emit `beet::` paths, which only resolve against the facade. Direct bevy paths go through `beet::exports::bevy`.
-- Tests use `#[beet::test]` and `beet::test_main!()`, the facade re-exports of the beet_core harness; the `test_main!` invocation is `#[cfg(test)]` gated so a plain build does not need the facade's `testing` feature.
-- A downstream need alone is no reason to add to beet: upstream only what beet's existing model already wants, saying which concept it extends, in `../beet`, left unstaged there for review.
 - This repo is public. Cards are personal (titles, sources, audio), so none are committed here: a card directory lives with whoever owns it, which points `BEET_WORKSPACE_ROOT` at its parent so card paths resolve there.
 - The Yoto session is the `YOTO_OAUTH` user secret (beet's `UserSecretStore`), never a file in the repo. Never print it.
 
