@@ -8,11 +8,16 @@ pub struct IconIndex(Vec<PublicIcon>);
 
 /// Search the public icons by title or tag, ie `just cli icons duck`, or
 /// list them all with no query.
-#[action(route)]
+#[action(exchange)]
 #[derive(Debug, Default, Component, Reflect)]
 #[reflect(Component, Default)]
-pub async fn SearchIcons(cx: ActionContext<RequestParts>) -> Result<String> {
-	let query = cx.input.captures().joined("query").unwrap_or_default();
+pub async fn SearchIcons(
+	/// Words of the icon's title or tags, every icon when absent.
+	#[param(path, rest)]
+	query: Option<SmolStr>,
+	cx: ActionContext<RequestParts>,
+) -> Result<String> {
+	let query = query.unwrap_or_default();
 	let api = YotoAccount::resolve(&cx.caller).await?.api().await?;
 	let index = IconIndex::new(api.public_icons().await?);
 	let found = index.search(&query);

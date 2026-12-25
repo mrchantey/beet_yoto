@@ -18,10 +18,9 @@ Yoto Make Your Own cards, one directory per card, see `README.md`.
 	     `http://127.0.0.1:8787/oauth/callback` -->
 	<YotoAccount client_id="tpc_jn5HLZRnckFntLvdzSeS58">
 		<Route path="login" {YotoLogin}/>
-		<Route path="fetch/*card" {FetchCard}/>
-		<Route path="push/*card" {PushCard}/>
+		<Route path="fetch" {FetchCard}/>
+		<Route path="push" {PushCard}/>
 		<Route path="icons" {SearchIcons}/>
-		<Route path="icons/*query" {SearchIcons}/>
 	</YotoAccount>
 </Router>
 </CliServer>

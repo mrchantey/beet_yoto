@@ -35,12 +35,16 @@ pub struct Track {
 }
 
 /// Download the audio of every track with a `source` and no audio yet, ie
-/// `<Route path="fetch/*card" {FetchCard}/>`.
-#[action(route)]
+/// `<Route path="fetch" {FetchCard}/>`.
+#[action(exchange)]
 #[derive(Debug, Default, Component, Reflect)]
 #[reflect(Component, Default)]
-pub async fn FetchCard(cx: ActionContext<RequestParts>) -> Result<String> {
-	let dir = Card::dir(&cx.input)?;
+pub async fn FetchCard(
+	/// The card's directory, relative to the workspace root.
+	#[param(path, rest)]
+	card: SmolPath,
+) -> Result<String> {
+	let dir = AbsPath::workspace_root().join(card);
 	let card = Card::load(&dir).await?;
 	fs_ext::create_dir_all(dir.join(Card::AUDIO_DIR))?;
 	let (mut fetched, mut present) = (0, 0);
@@ -71,12 +75,17 @@ pub async fn FetchCard(cx: ActionContext<RequestParts>) -> Result<String> {
 }
 
 /// Upload every track and the cover, then create or update the playlist, ie
-/// `<Route path="push/*card" {PushCard}/>`.
-#[action(route)]
+/// `<Route path="push" {PushCard}/>`.
+#[action(exchange)]
 #[derive(Debug, Default, Component, Reflect)]
 #[reflect(Component, Default)]
-pub async fn PushCard(cx: ActionContext<RequestParts>) -> Result<String> {
-	let dir = Card::dir(&cx.input)?;
+pub async fn PushCard(
+	/// The card's directory, relative to the workspace root.
+	#[param(path, rest)]
+	card: SmolPath,
+	cx: ActionContext<RequestParts>,
+) -> Result<String> {
+	let dir = AbsPath::workspace_root().join(card);
 	let card = Card::load(&dir).await?;
 	let api = YotoAccount::resolve(&cx.caller).await?.api().await?;
 
@@ -123,17 +132,6 @@ impl Card {
 		"yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q";
 	/// Tracks uploading and transcoding at once.
 	const CONCURRENT_UPLOADS: usize = 4;
-
-	/// The `*card` path argument, relative to the workspace root.
-	fn dir(parts: &RequestParts) -> Result<AbsPath> {
-		let card = parts.captures().joined("card").unwrap_or_default();
-		if card.is_empty() {
-			return Err(
-				HttpError::bad_request("usage: <verb> <card-dir>").into()
-			);
-		}
-		AbsPath::workspace_root().join(card).xok()
-	}
 
 	/// Read the `card.toml` in `dir`.
 	pub async fn load(dir: &AbsPath) -> Result<Self> {

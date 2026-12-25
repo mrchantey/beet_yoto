@@ -17,7 +17,7 @@ pub struct YotoAccount {
 
 /// Sign in through the browser, keeping the session for every later verb,
 /// ie `<Route path="login" {YotoLogin}/>`.
-#[action(route)]
+#[action(exchange)]
 #[derive(Debug, Default, Component, Reflect)]
 #[reflect(Component, Default)]
 pub async fn YotoLogin(cx: ActionContext<Request>) -> Result<String> {
