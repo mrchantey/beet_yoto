@@ -17,4 +17,4 @@ What differs from Beet's conventions:
 - `just cli fetch <card-dir>` / `just cli push <card-dir>`: download track audio, then upload and create or update the playlist
 - `just cli icons [<query>]`: search the public icons by title or tag
 - `just test`: the native suite
-- `just fmt`: the pinned nightly format, never `cargo fmt`
+- `just fmt`: the pinned nightly format
